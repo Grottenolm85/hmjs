@@ -1140,7 +1140,7 @@ const App: React.FC = () => {
   return (
     <div className="container">
       <header>
-        <h1>B2500 Evidence</h1>
+        <h1>Marstek Battery Statistics</h1>
         <p>
           Capture battery diagnostics and connection evidence for Marstek
           support.
@@ -1149,9 +1149,9 @@ const App: React.FC = () => {
       </header>
       <div className="risk-notice" role="note">
         <strong>Unofficial experimental app — use at your own risk.</strong>{" "}
-        B2500 Evidence is an unofficial HMJS fork and can change battery
-        settings. Back up important settings and verify every change on the
-        device.
+        Marstek Battery Statistics is an unofficial HMJS fork and can change
+        battery settings. Back up important settings and verify every change on
+        the device.
       </div>
 
       <ConnectionPanel

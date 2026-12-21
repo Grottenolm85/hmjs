@@ -153,7 +153,7 @@ describe("collectDiagnosticSample", () => {
 
   it("rejects unrelated JSON imports", () => {
     expect(() => parseDiagnosticSession('{"hello":"world"}')).toThrow(
-      "B2500 Evidence",
+      "Marstek Battery Statistics",
     );
   });
 

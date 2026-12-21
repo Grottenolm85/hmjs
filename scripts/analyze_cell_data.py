@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot and diagnose B2500 Evidence cell-voltage JSON exports."""
+"""Plot and diagnose Marstek Battery Statistics cell-voltage JSON exports."""
 
 from __future__ import annotations
 
@@ -511,7 +511,7 @@ def print_summary(report: dict[str, Any]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Plot and diagnose B2500 Evidence JSON diagnostic exports."
+        description="Plot and diagnose Marstek Battery Statistics JSON diagnostic exports."
     )
     parser.add_argument(
         "inputs",

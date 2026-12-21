@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DiagnosticLog.currentContext = applicationContext
-        DiagnosticLog.record("B2500 Evidence activity starting")
+        DiagnosticLog.record("Marstek Battery Statistics activity starting")
         webView = WebView(this).also {
             setContentView(it)
         }
@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val LOG_TAG = "B2500Evidence"
+        private const val LOG_TAG = "MarstekBatteryStats"
     }
 }
 

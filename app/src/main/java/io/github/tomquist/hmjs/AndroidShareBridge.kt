@@ -22,7 +22,7 @@ class AndroidShareBridge(private val activity: Activity) {
     @JavascriptInterface
     fun shareDebugLog() {
         share(
-            "hmjs-debug-${System.currentTimeMillis()}.txt",
+            "marstek-battery-statistics-debug-${System.currentTimeMillis()}.txt",
             DiagnosticLog.read(activity),
         )
     }
@@ -45,7 +45,7 @@ class AndroidShareBridge(private val activity: Activity) {
             val directory = File(activity.cacheDir, "diagnostics").apply { mkdirs() }
             val safeName = requestedName
                 .replace(Regex("[^a-zA-Z0-9_.-]"), "-")
-                .ifBlank { "hmjs-diagnostics.json" }
+                .ifBlank { "marstek-battery-statistics.json" }
             val file = File(directory, safeName)
             file.writeText(json)
 
@@ -57,7 +57,7 @@ class AndroidShareBridge(private val activity: Activity) {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = if (safeName.endsWith(".txt")) "text/plain" else "application/json"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "B2500 Evidence battery diagnostic log")
+                putExtra(Intent.EXTRA_SUBJECT, "Marstek Battery Statistics diagnostic log")
                 putExtra(Intent.EXTRA_TEXT, safeName)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

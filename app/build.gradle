@@ -8,11 +8,11 @@ android {
     compileSdkVersion "android-37.0"
 
     defaultConfig {
-        applicationId "io.github.grottenolm85.b2500evidence"
+        applicationId "io.github.grottenolm85.marstekbatterystatistics"
         minSdk 26
         targetSdk 37
-        versionCode 6
-        versionName "1.0.5"
+        versionCode 7
+        versionName "1.1.0"
     }
 
     buildTypes {

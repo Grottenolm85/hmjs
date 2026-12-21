@@ -31,16 +31,17 @@ object DiagnosticLog {
             ""
         }
         return buildString {
-            appendLine("B2500 Evidence Android diagnostic log")
+            appendLine("Marstek Battery Statistics Android diagnostic log")
             appendLine("Exported: ${formatter.format(Date())}")
             appendLine("Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
             appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             appendLine()
-            append(entries.ifBlank { "No B2500 Evidence diagnostic events were recorded.\n" })
+            append(entries.ifBlank { "No Marstek Battery Statistics events were recorded.\n" })
         }
     }
 
-    private fun file(context: Context) = File(context.cacheDir, "diagnostics/hmjs-debug.log")
+    private fun file(context: Context) =
+        File(context.cacheDir, "diagnostics/marstek-battery-statistics-debug.log")
 
     fun record(message: String) {
         currentContext?.let { record(it, message) }

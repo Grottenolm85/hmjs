@@ -147,7 +147,9 @@ export const parseDiagnosticSession = (text: string): DiagnosticSession => {
     value.pollIntervalSeconds !== 60 ||
     !Array.isArray(value.samples)
   ) {
-    throw new Error("This is not a B2500 Evidence diagnostic JSON export");
+    throw new Error(
+      "This is not a Marstek Battery Statistics diagnostic JSON export",
+    );
   }
   const samples = value.samples.map((sample, index) => {
     const raw = sample as Partial<DiagnosticSample>;
@@ -472,7 +474,9 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
       active: false,
       exportedAt: new Date().toISOString(),
     };
-    const fileName = `b2500-evidence-${(session.device.name || "device")
+    const fileName = `marstek-battery-statistics-${(
+      session.device.name || "device"
+    )
       .replace(/[^a-z0-9_-]+/gi, "-")
       .replace(/^-|-$/g, "")
       .toLowerCase()}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;

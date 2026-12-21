@@ -1,4 +1,4 @@
-# B2500 Evidence
+# Marstek Battery Statistics
 
 An unofficial Android fork of [tomquist/hmjs](https://github.com/tomquist/hmjs)
 for documenting possible Marstek B2500 battery faults and sending useful
@@ -17,7 +17,7 @@ evidence to support.
 2. Download the `.apk` file under **Assets**.
 3. Open it from your browser or file manager.
 4. If requested, allow installation from that app.
-5. Open **B2500 Evidence** and grant nearby-device/Bluetooth permission.
+5. Open **Marstek Battery Statistics** and grant nearby-device/Bluetooth permission.
 
 Android may show an unknown-app warning because this is an independently signed
 GitHub debug build, not a Google Play release. Install only from the release
@@ -70,11 +70,11 @@ uninstalling, clearing app storage, or moving to a differently signed APK, use
 timestamp instead of duplicating them. Import uses Android's native document
 picker, including SD-card and other storage-provider locations.
 
-When the app was renamed to B2500 Evidence, its Android package identifier also
-changed. Android therefore treats it as a separate app and does not expose the
-old HMJS installation's private storage. Exporting JSON from the old app before
-uninstalling it, then importing it into B2500 Evidence, is the supported
-migration path.
+When this app was renamed to Marstek Battery Statistics, its Android package
+identifier changed. Android therefore treats it as a separate app and does not
+expose the previous B2500 Evidence installation's private storage. Export JSON
+from the previous app before uninstalling it, then import it into Marstek
+Battery Statistics.
 
 If the battery cannot connect, use **Share debug log** from the connection
 panel and include that text file with the support case.
