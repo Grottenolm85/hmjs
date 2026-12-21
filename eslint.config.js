@@ -96,6 +96,11 @@ export default [
   {
     ignores: [
       'node_modules/**',
+      '.venv*/**',
+      '.gradle/**',
+      'app/build/**',
+      'app/src/main/assets/www/**',
+      'build/**',
       '**/dist/**',
       '**/coverage/**',
       'tmp/**',
