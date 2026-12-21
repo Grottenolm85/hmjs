@@ -156,4 +156,47 @@ describe("collectDiagnosticSample", () => {
       "B2500 Evidence",
     );
   });
+
+  it("keeps imported timestamps sorted for one-minute scheduling", () => {
+    const imported = parseDiagnosticSession(
+      JSON.stringify({
+        schemaVersion: 1,
+        device: {
+          id: "AA:BB:CC:DD:EE:FF",
+          name: "Garage",
+          family: "b2500",
+        },
+        pollIntervalSeconds: 60,
+        startedAt: "2026-01-01T10:00:00.000Z",
+        active: true,
+        samples: [
+          {
+            timestamp: "2026-01-01T10:02:00.000Z",
+            inputPowerWatts: 500,
+            input1PowerWatts: 500,
+            input2PowerWatts: null,
+            storedEnergyWh: 1500,
+            socPercent: 75,
+            cellVoltagesMv: [3300],
+          },
+          {
+            timestamp: "2026-01-01T10:01:00.000Z",
+            inputPowerWatts: 490,
+            input1PowerWatts: 490,
+            input2PowerWatts: null,
+            storedEnergyWh: 1490,
+            socPercent: 74,
+            cellVoltagesMv: [3299],
+          },
+        ],
+      }),
+    );
+
+    const merged = mergeDiagnosticSessions(null, imported);
+
+    expect(merged.samples.map((sample) => sample.timestamp)).toEqual([
+      "2026-01-01T10:01:00.000Z",
+      "2026-01-01T10:02:00.000Z",
+    ]);
+  });
 });

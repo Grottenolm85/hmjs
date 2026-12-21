@@ -53,6 +53,28 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+    private val diagnosticImportLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            try {
+                val files = uris.map { uri ->
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalStateException("Could not read selected JSON file")
+                }
+                val encoded = org.json.JSONArray(files).toString()
+                evaluateJavascript(
+                    "window.__hmAndroidImportFiles && window.__hmAndroidImportFiles($encoded);",
+                )
+            } catch (error: Exception) {
+                val encoded = org.json.JSONObject.quote(
+                    "Import failed: ${error.message ?: "Could not read the selected file"}",
+                )
+                evaluateJavascript(
+                    "window.__hmAndroidImportError && window.__hmAndroidImportError($encoded);",
+                )
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DiagnosticLog.currentContext = applicationContext
@@ -145,6 +167,10 @@ class MainActivity : AppCompatActivity() {
             android.content.Intent(this, BluetoothScanActivity::class.java)
                 .putExtra(BluetoothScanActivity.EXTRA_OPTIONS, options),
         )
+    }
+
+    fun pickDiagnosticImports() {
+        diagnosticImportLauncher.launch(arrayOf("application/json", "text/plain"))
     }
 
     companion object {

@@ -67,7 +67,14 @@ recordings when the package and signing certificate stay the same. Before
 uninstalling, clearing app storage, or moving to a differently signed APK, use
 **Export / share JSON** for backup. An exported JSON file can be restored with
 **Import JSON**; importing the same or overlapping files merges samples by
-timestamp instead of duplicating them.
+timestamp instead of duplicating them. Import uses Android's native document
+picker, including SD-card and other storage-provider locations.
+
+When the app was renamed to B2500 Evidence, its Android package identifier also
+changed. Android therefore treats it as a separate app and does not expose the
+old HMJS installation's private storage. Exporting JSON from the old app before
+uninstalling it, then importing it into B2500 Evidence, is the supported
+migration path.
 
 If the battery cannot connect, use **Share debug log** from the connection
 panel and include that text file with the support case.

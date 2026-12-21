@@ -305,6 +305,8 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
   const [lastError, setLastError] = useState("");
   const [importing, setImporting] = useState(false);
   const pollingRef = useRef(false);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const logRef = useRef(log);
   logRef.current = log;
 
@@ -366,6 +368,8 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
     selectedSessionId,
     session,
   ]);
+  const pollRef = useRef(poll);
+  pollRef.current = poll;
 
   useEffect(() => {
     const sessions = listDiagnosticSessions();
@@ -392,10 +396,29 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
   useEffect(() => {
     if (!session?.active || !isConnected || selectedSessionId !== deviceId)
       return;
-    void poll();
-    const timer = window.setInterval(() => void poll(), POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [deviceId, isConnected, poll, selectedSessionId, session?.active]);
+
+    let timer: number | undefined;
+    let cancelled = false;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const latestTimestamp =
+        sessionRef.current?.samples.at(-1)?.timestamp ?? null;
+      const elapsed = latestTimestamp
+        ? Date.now() - Date.parse(latestTimestamp)
+        : POLL_INTERVAL_MS;
+      const delay = Math.max(0, POLL_INTERVAL_MS - elapsed);
+      timer = window.setTimeout(async () => {
+        if (cancelled) return;
+        await pollRef.current();
+        scheduleNext();
+      }, delay);
+    };
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [deviceId, isConnected, selectedSessionId, session?.active]);
 
   useEffect(() => {
     window.HMAndroidDiagnostics?.setKeepScreenOn(
@@ -458,11 +481,23 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
 
   const importJson = async (files: FileList | null) => {
     if (!files?.length) return;
+    await importFileArray(Array.from(files));
+  };
+
+  const importJsonTexts = async (texts: string[]) => {
+    if (!texts.length) return;
+    const files = texts.map(
+      (text) => new File([text], "import.json", { type: "application/json" }),
+    );
+    await importFileArray(files);
+  };
+
+  const importFileArray = async (files: File[]) => {
     setImporting(true);
     setLastError("");
     try {
       let importedCount = 0;
-      for (const file of Array.from(files)) {
+      for (const file of files) {
         const imported = parseDiagnosticSession(await file.text());
         const existingValue = localStorage.getItem(
           sessionStorageKey(imported.device.id),
@@ -495,6 +530,16 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
     }
   };
 
+  const requestImport = () => {
+    if (!window.HMAndroidDiagnostics?.pickDiagnosticImports) {
+      document.getElementById("diagnostic-json-import")?.click();
+      return;
+    }
+    window.__hmAndroidImportFiles = (texts) => void importJsonTexts(texts);
+    window.__hmAndroidImportError = (message) => setLastError(message);
+    window.HMAndroidDiagnostics.pickDiagnosticImports();
+  };
+
   const latest = session?.samples.at(-1);
   const unavailable = session?.device.family === "meter";
   const liveConnection = Boolean(
@@ -509,16 +554,22 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
           No recordings are stored on this phone yet. Connect to a battery to
           start the first recording.
         </p>
-        <label className="button import-button">
+        <button
+          type="button"
+          className="import-button"
+          disabled={importing}
+          onClick={requestImport}
+        >
           Import diagnostic JSON
-          <input
-            type="file"
-            accept="application/json,.json"
-            multiple
-            disabled={importing}
-            onChange={(event) => void importJson(event.target.files)}
-          />
-        </label>
+        </button>
+        <input
+          id="diagnostic-json-import"
+          type="file"
+          accept="application/json,.json"
+          multiple
+          hidden
+          onChange={(event) => void importJson(event.target.files)}
+        />
         {lastError && <p className="error-message">{lastError}</p>}
       </div>
     );
@@ -577,16 +628,22 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
         >
           Export / share JSON
         </button>
-        <label className="button import-button">
+        <button
+          type="button"
+          className="import-button"
+          disabled={importing}
+          onClick={requestImport}
+        >
           Import JSON
-          <input
-            type="file"
-            accept="application/json,.json"
-            multiple
-            disabled={importing}
-            onChange={(event) => void importJson(event.target.files)}
-          />
-        </label>
+        </button>
+        <input
+          id="diagnostic-json-import"
+          type="file"
+          accept="application/json,.json"
+          multiple
+          hidden
+          onChange={(event) => void importJson(event.target.files)}
+        />
         <button
           className="danger-button"
           onClick={clear}
@@ -682,6 +739,9 @@ declare global {
       setKeepScreenOn(enabled: boolean): void;
       shareDebugLog(): void;
       log(message: string): void;
+      pickDiagnosticImports(): void;
     };
+    __hmAndroidImportFiles?: (texts: string[]) => void;
+    __hmAndroidImportError?: (message: string) => void;
   }
 }

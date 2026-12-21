@@ -33,6 +33,13 @@ class AndroidShareBridge(private val activity: Activity) {
     }
 
     @JavascriptInterface
+    fun pickDiagnosticImports() {
+        activity.runOnUiThread {
+            (activity as? MainActivity)?.pickDiagnosticImports()
+        }
+    }
+
+    @JavascriptInterface
     fun share(requestedName: String, json: String) {
         try {
             val directory = File(activity.cacheDir, "diagnostics").apply { mkdirs() }
