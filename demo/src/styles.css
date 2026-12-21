@@ -229,6 +229,91 @@ header h1 {
   color: #2563eb;
 }
 
+.import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.import-button input {
+  display: none;
+}
+
+.diagnostic-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.diagnostic-chart {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dbe3ea;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.diagnostic-chart h3 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.diagnostic-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.diagnostic-chart text {
+  fill: #475569;
+  font-size: 11px;
+}
+
+.chart-axis {
+  stroke: #94a3b8;
+  stroke-width: 1;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-threshold {
+  stroke: #f59e0b;
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.cell-bars {
+  display: grid;
+  gap: 6px;
+}
+
+.cell-bars > div {
+  display: grid;
+  grid-template-columns: 28px 1fr 60px;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+}
+
+.cell-bar-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.cell-bar {
+  height: 100%;
+  background: #f59e0b;
+  border-radius: inherit;
+}
+
 .danger-button {
   background: #dc2626;
 }
@@ -610,6 +695,10 @@ button#clear-logs-button:hover {
   }
 
   .diagnostic-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .diagnostic-plots {
     grid-template-columns: 1fr;
   }
 }

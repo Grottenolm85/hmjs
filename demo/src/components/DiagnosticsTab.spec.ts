@@ -2,6 +2,8 @@ import type { BLEDeviceManager } from "@tomquist/hmjs-ble";
 import {
   collectDiagnosticSample,
   listDiagnosticSessions,
+  mergeDiagnosticSessions,
+  parseDiagnosticSession,
 } from "./DiagnosticsTab";
 
 describe("collectDiagnosticSample", () => {
@@ -97,5 +99,61 @@ describe("collectDiagnosticSample", () => {
         }),
       }),
     ]);
+  });
+
+  it("validates and merges imported exports without duplicate timestamps", () => {
+    const first = parseDiagnosticSession(
+      JSON.stringify({
+        schemaVersion: 1,
+        device: {
+          id: "AA:BB:CC:DD:EE:FF",
+          name: "Garage",
+          family: "b2500",
+        },
+        pollIntervalSeconds: 60,
+        startedAt: "2026-01-01T10:00:00.000Z",
+        active: false,
+        samples: [
+          {
+            timestamp: "2026-01-01T10:01:00.000Z",
+            inputPowerWatts: 500,
+            input1PowerWatts: 500,
+            input2PowerWatts: null,
+            storedEnergyWh: 1500,
+            socPercent: 75,
+            cellVoltagesMv: [3300, 3301],
+          },
+        ],
+      }),
+    );
+    const update = parseDiagnosticSession(
+      JSON.stringify({
+        ...first,
+        samples: [
+          first.samples[0],
+          {
+            timestamp: "2026-01-01T10:02:00.000Z",
+            inputPowerWatts: 510,
+            input1PowerWatts: 510,
+            input2PowerWatts: null,
+            storedEnergyWh: 1510,
+            socPercent: 76,
+            cellVoltagesMv: [3301, 3302],
+          },
+        ],
+      }),
+    );
+
+    const merged = mergeDiagnosticSessions(first, update);
+
+    expect(merged.samples).toHaveLength(2);
+    expect(merged.samples[1].socPercent).toBe(76);
+    expect(merged.active).toBe(false);
+  });
+
+  it("rejects unrelated JSON imports", () => {
+    expect(() => parseDiagnosticSession('{"hello":"world"}')).toThrow(
+      "B2500 Evidence",
+    );
   });
 });

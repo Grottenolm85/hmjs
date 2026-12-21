@@ -61,6 +61,14 @@ Previously recorded sessions remain available from **Diagnostics** even when
 the battery is not currently connected. Select the saved battery name to view,
 export, or clear its recordings.
 
+The Diagnostics tab also draws cell-voltage, spread, SOC/power, and latest
+cell-balance plots directly on the phone. A normal installation update keeps
+recordings when the package and signing certificate stay the same. Before
+uninstalling, clearing app storage, or moving to a differently signed APK, use
+**Export / share JSON** for backup. An exported JSON file can be restored with
+**Import JSON**; importing the same or overlapping files merges samples by
+timestamp instead of duplicating them.
+
 If the battery cannot connect, use **Share debug log** from the connection
 panel and include that text file with the support case.
 

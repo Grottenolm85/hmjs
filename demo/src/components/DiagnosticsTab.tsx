@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { BLEDeviceManager } from "@tomquist/hmjs-ble";
 import { DeviceFamily, familySupports } from "@tomquist/hmjs-protocol";
 import { shareJsonFile } from "../utils/shareJson.js";
+import DiagnosticPlots from "./DiagnosticPlots.js";
 
 interface DiagnosticsTabProps {
   isConnected: boolean;
@@ -105,6 +106,97 @@ export const listDiagnosticSessions = (): DiagnosticSession[] => {
       a.samples.at(-1)?.timestamp ?? "",
     ),
   );
+};
+
+export const mergeDiagnosticSessions = (
+  existing: DiagnosticSession | null,
+  imported: DiagnosticSession,
+): DiagnosticSession => {
+  if (existing && existing.device.id !== imported.device.id) {
+    throw new Error("Cannot merge recordings from different batteries");
+  }
+  const samples = new Map<string, DiagnosticSample>();
+  for (const sample of [...(existing?.samples ?? []), ...imported.samples]) {
+    samples.set(sample.timestamp, sample);
+  }
+  const sortedSamples = [...samples.values()].sort((left, right) =>
+    left.timestamp.localeCompare(right.timestamp),
+  );
+  return {
+    schemaVersion: 1,
+    device: existing?.device ?? imported.device,
+    pollIntervalSeconds: 60,
+    startedAt:
+      sortedSamples[0]?.timestamp ??
+      [existing?.startedAt, imported.startedAt]
+        .filter((value): value is string => Boolean(value))
+        .sort()[0] ??
+      new Date().toISOString(),
+    active: false,
+    samples: sortedSamples,
+  };
+};
+
+export const parseDiagnosticSession = (text: string): DiagnosticSession => {
+  const value = JSON.parse(text) as Partial<DiagnosticSession>;
+  if (
+    value.schemaVersion !== 1 ||
+    !value.device ||
+    typeof value.device.id !== "string" ||
+    !value.device.id ||
+    value.pollIntervalSeconds !== 60 ||
+    !Array.isArray(value.samples)
+  ) {
+    throw new Error("This is not a B2500 Evidence diagnostic JSON export");
+  }
+  const samples = value.samples.map((sample, index) => {
+    const raw = sample as Partial<DiagnosticSample>;
+    if (
+      !raw ||
+      typeof raw.timestamp !== "string" ||
+      Number.isNaN(Date.parse(raw.timestamp))
+    ) {
+      throw new Error(`Sample ${index + 1} has no valid timestamp`);
+    }
+    const numbersOrNull = (number: unknown): number | null =>
+      typeof number === "number" && Number.isFinite(number) ? number : null;
+    const cells =
+      raw.cellVoltagesMv === null ||
+      (Array.isArray(raw.cellVoltagesMv) &&
+        raw.cellVoltagesMv.every(
+          (cell) => typeof cell === "number" && Number.isFinite(cell),
+        ))
+        ? raw.cellVoltagesMv
+        : null;
+    return {
+      timestamp: new Date(raw.timestamp).toISOString(),
+      inputPowerWatts: numbersOrNull(raw.inputPowerWatts),
+      input1PowerWatts: numbersOrNull(raw.input1PowerWatts),
+      input2PowerWatts: numbersOrNull(raw.input2PowerWatts),
+      storedEnergyWh: numbersOrNull(raw.storedEnergyWh),
+      socPercent: numbersOrNull(raw.socPercent),
+      cellVoltagesMv: cells,
+    };
+  });
+  return {
+    schemaVersion: 1,
+    device: {
+      id: value.device.id,
+      name:
+        typeof value.device.name === "string" && value.device.name.trim()
+          ? value.device.name.trim()
+          : "Imported battery",
+      family: value.device.family ?? "b2500",
+    },
+    pollIntervalSeconds: 60,
+    startedAt:
+      typeof value.startedAt === "string" &&
+      !Number.isNaN(Date.parse(value.startedAt))
+        ? value.startedAt
+        : (samples[0]?.timestamp ?? new Date().toISOString()),
+    active: false,
+    samples,
+  };
 };
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -211,6 +303,7 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
   );
   const [polling, setPolling] = useState(false);
   const [lastError, setLastError] = useState("");
+  const [importing, setImporting] = useState(false);
   const pollingRef = useRef(false);
   const logRef = useRef(log);
   logRef.current = log;
@@ -363,6 +456,45 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
     await shareJsonFile(fileName, JSON.stringify(exportData, null, 2));
   };
 
+  const importJson = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setImporting(true);
+    setLastError("");
+    try {
+      let importedCount = 0;
+      for (const file of Array.from(files)) {
+        const imported = parseDiagnosticSession(await file.text());
+        const existingValue = localStorage.getItem(
+          sessionStorageKey(imported.device.id),
+        );
+        const existing = existingValue
+          ? parseDiagnosticSession(existingValue)
+          : null;
+        const merged = mergeDiagnosticSessions(existing, imported);
+        localStorage.setItem(
+          sessionStorageKey(merged.device.id),
+          JSON.stringify(merged),
+        );
+        importedCount += imported.samples.length;
+      }
+      const sessions = listDiagnosticSessions();
+      const preferred =
+        deviceId && sessions.some((item) => item.device.id === deviceId)
+          ? deviceId
+          : (sessions[0]?.device.id ?? "");
+      setAvailableSessions(sessions);
+      setSelectedDeviceId(preferred);
+      logRef.current(
+        `Imported ${importedCount} diagnostic samples from ${files.length} file(s)`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setLastError(`Import failed: ${message}`);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const latest = session?.samples.at(-1);
   const unavailable = session?.device.family === "meter";
   const liveConnection = Boolean(
@@ -377,6 +509,17 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
           No recordings are stored on this phone yet. Connect to a battery to
           start the first recording.
         </p>
+        <label className="button import-button">
+          Import diagnostic JSON
+          <input
+            type="file"
+            accept="application/json,.json"
+            multiple
+            disabled={importing}
+            onChange={(event) => void importJson(event.target.files)}
+          />
+        </label>
+        {lastError && <p className="error-message">{lastError}</p>}
       </div>
     );
   }
@@ -434,6 +577,16 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
         >
           Export / share JSON
         </button>
+        <label className="button import-button">
+          Import JSON
+          <input
+            type="file"
+            accept="application/json,.json"
+            multiple
+            disabled={importing}
+            onChange={(event) => void importJson(event.target.files)}
+          />
+        </label>
         <button
           className="danger-button"
           onClick={clear}
@@ -516,6 +669,7 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
           </table>
         </div>
       )}
+      {session.samples.length > 0 && <DiagnosticPlots session={session} />}
     </div>
   );
 };
