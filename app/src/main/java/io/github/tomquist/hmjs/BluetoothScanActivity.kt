@@ -70,7 +70,7 @@ class BluetoothScanActivity : AppCompatActivity() {
                 1f,
             )
             setOnItemClickListener { _, _, position, _ ->
-                selectDevice(orderedDevices()[position])
+                selectDevice(discoveredDevices()[position])
             }
         }
         adapter = DeviceAdapter()
@@ -136,7 +136,11 @@ class BluetoothScanActivity : AppCompatActivity() {
         return filters.length() == 0
     }
 
-    private fun orderedDevices() = devices.values.sortedByDescending { it.rssi }
+    /**
+     * LinkedHashMap preserves discovery order. Signal changes only update each
+     * row's RSSI; they never move an existing device while the user is tapping.
+     */
+    private fun discoveredDevices(): List<DeviceRow> = devices.values.toList()
 
     private fun selectDevice(row: DeviceRow) {
         DiagnosticLog.record(
@@ -169,8 +173,10 @@ class BluetoothScanActivity : AppCompatActivity() {
 
     private inner class DeviceAdapter : BaseAdapter() {
         override fun getCount(): Int = devices.size
-        override fun getItem(position: Int): DeviceRow = orderedDevices()[position]
-        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getItem(position: Int): DeviceRow = discoveredDevices()[position]
+        override fun getItemId(position: Int): Long =
+            getItem(position).device.address.hashCode().toLong()
+        override fun hasStableIds(): Boolean = true
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val container = (convertView as? LinearLayout)
