@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { DiagnosticSession } from "./DiagnosticsTab.js";
 
 interface DiagnosticPlotsProps {
@@ -63,10 +63,118 @@ const Chart = ({
   maximum: number;
   minimumLabel?: string;
   maximumLabel?: string;
-}) => (
-  <section className="diagnostic-chart">
-    <h3>{title}</h3>
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={title}>
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const fullscreenRef = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchDistance = useRef<number | null>(null);
+  const dragStart = useRef<{
+    x: number;
+    y: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const oldOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = oldOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [expanded]);
+
+  const open = () => {
+    setZoom(1);
+    setExpanded(true);
+  };
+  const close = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    setExpanded(false);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!expanded) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    if (pointers.current.size === 1 && viewportRef.current) {
+      dragStart.current = {
+        x: event.clientX,
+        y: event.clientY,
+        scrollLeft: viewportRef.current.scrollLeft,
+        scrollTop: viewportRef.current.scrollTop,
+      };
+    } else if (pointers.current.size === 2) {
+      const [first, second] = [...pointers.current.values()];
+      pinchDistance.current = Math.hypot(
+        second.x - first.x,
+        second.y - first.y,
+      );
+      dragStart.current = null;
+    }
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(event.pointerId) || !viewportRef.current) return;
+    pointers.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    if (pointers.current.size === 2 && pinchDistance.current) {
+      const [first, second] = [...pointers.current.values()];
+      const distance = Math.hypot(second.x - first.x, second.y - first.y);
+      setZoom((current) =>
+        Math.min(
+          8,
+          Math.max(
+            1,
+            current * (distance / (pinchDistance.current ?? distance)),
+          ),
+        ),
+      );
+      pinchDistance.current = distance;
+    } else if (dragStart.current) {
+      viewportRef.current.scrollLeft =
+        dragStart.current.scrollLeft - (event.clientX - dragStart.current.x);
+      viewportRef.current.scrollTop =
+        dragStart.current.scrollTop - (event.clientY - dragStart.current.y);
+    }
+  };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(event.pointerId);
+    pinchDistance.current = null;
+    if (pointers.current.size === 1 && viewportRef.current) {
+      const [remaining] = [...pointers.current.values()];
+      dragStart.current = {
+        x: remaining.x,
+        y: remaining.y,
+        scrollLeft: viewportRef.current.scrollLeft,
+        scrollTop: viewportRef.current.scrollTop,
+      };
+    } else {
+      dragStart.current = null;
+    }
+  };
+
+  const plot = (
+    <svg
+      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      role="img"
+      aria-label={title}
+      className={expanded ? "expanded-chart-svg" : undefined}
+      style={expanded ? { width: `${zoom * 100}%` } : undefined}
+    >
       <line
         x1={PADDING.left}
         y1={PADDING.top}
@@ -99,8 +207,93 @@ const Chart = ({
       </text>
       {children}
     </svg>
-  </section>
-);
+  );
+
+  return (
+    <>
+      <section
+        className="diagnostic-chart"
+        onClick={open}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") open();
+        }}
+        aria-label={`Open ${title} full screen`}
+      >
+        <div className="diagnostic-chart-heading">
+          <h3>{title}</h3>
+          <span>Tap to enlarge</span>
+        </div>
+        {plot}
+      </section>
+      {expanded && (
+        <div className="diagnostic-chart-modal" ref={fullscreenRef}>
+          <div className="diagnostic-chart-toolbar">
+            <strong>{title}</strong>
+            <div>
+              <button
+                type="button"
+                onClick={() => setZoom((value) => Math.max(1, value - 0.5))}
+                disabled={zoom <= 1}
+                aria-label="Zoom out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom((value) => Math.min(8, value + 0.5))}
+                aria-label="Zoom in"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                disabled={zoom === 1}
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => fullscreenRef.current?.requestFullscreen?.()}
+              >
+                Fullscreen
+              </button>
+              <button type="button" onClick={close}>
+                Close
+              </button>
+            </div>
+          </div>
+          <p className="diagnostic-chart-help">
+            Pinch to zoom. Drag to pan. Zoom: {zoom.toFixed(1)}×
+          </p>
+          <div
+            className="diagnostic-chart-viewport"
+            ref={viewportRef}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onWheel={(event) => {
+              if (event.ctrlKey) {
+                event.preventDefault();
+                setZoom((value) =>
+                  Math.min(
+                    8,
+                    Math.max(1, value + (event.deltaY < 0 ? 0.25 : -0.25)),
+                  ),
+                );
+              }
+            }}
+          >
+            {plot}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
 
 const DiagnosticPlots: React.FC<DiagnosticPlotsProps> = ({ session }) => {
   const samples = session.samples;
