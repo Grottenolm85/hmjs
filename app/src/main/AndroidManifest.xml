@@ -28,6 +28,7 @@
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
             android:screenOrientation="unspecified">
             <intent-filter>
@@ -37,6 +38,7 @@
         </activity>
         <activity
             android:name=".BluetoothScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:label="Scan for battery" />
         <provider
