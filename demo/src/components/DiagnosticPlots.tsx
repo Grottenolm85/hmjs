@@ -325,6 +325,21 @@ const DiagnosticPlots: React.FC<DiagnosticPlotsProps> = ({ session }) => {
           Math.max(powerMaximum - powerMinimum, 1)) *
         100,
   );
+  const temperatureValues = samples.flatMap(
+    (sample) => sample.temperaturesC ?? [],
+  );
+  const temperatureMinimum =
+    temperatureValues.length > 0
+      ? Math.floor(Math.min(...temperatureValues) - 2)
+      : 0;
+  const temperatureMaximum =
+    temperatureValues.length > 0
+      ? Math.ceil(Math.max(...temperatureValues) + 2)
+      : 60;
+  const temperatureCount = Math.max(
+    0,
+    ...samples.map((sample) => sample.temperaturesC?.length ?? 0),
+  );
   const latestCells = samples.at(-1)?.cellVoltagesMv ?? [];
 
   return (
@@ -411,6 +426,31 @@ const DiagnosticPlots: React.FC<DiagnosticPlotsProps> = ({ session }) => {
           Power ({Math.round(powerMinimum)}–{Math.round(powerMaximum)} W)
         </text>
       </Chart>
+      {temperatureCount > 0 && (
+        <Chart
+          title="Battery temperature"
+          minimum={temperatureMinimum}
+          maximum={temperatureMaximum}
+          minimumLabel={`${temperatureMinimum} °C`}
+          maximumLabel={`${temperatureMaximum} °C`}
+        >
+          {Array.from({ length: temperatureCount }, (_, sensorIndex) => (
+            <path
+              key={sensorIndex}
+              d={linePath(
+                samples.map(
+                  (sample) => sample.temperaturesC?.[sensorIndex] ?? null,
+                ),
+                temperatureMinimum,
+                temperatureMaximum,
+                xForIndex,
+              )}
+              stroke={COLORS[sensorIndex % COLORS.length]}
+              className="chart-line"
+            />
+          ))}
+        </Chart>
+      )}
       {cellCount > 0 && samples.length > 1 && (
         <section className="diagnostic-chart">
           <h3>Latest cell balance</h3>

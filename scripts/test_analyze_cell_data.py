@@ -23,6 +23,7 @@ class CellDataAnalysisTests(unittest.TestCase):
                             "inputPowerWatts": 75,
                             "storedEnergyWh": 250,
                             "socPercent": 11,
+                            "temperaturesC": [24, 25],
                             "cellVoltagesMv": [3325, 3326, 3260],
                         },
                         {
@@ -30,6 +31,7 @@ class CellDataAnalysisTests(unittest.TestCase):
                             "inputPowerWatts": 80,
                             "storedEnergyWh": 260,
                             "socPercent": 12,
+                            "temperaturesC": [24.5, 25],
                             "cellVoltagesMv": [3324, 3325, 3262],
                         },
                     ],
@@ -53,6 +55,8 @@ class CellDataAnalysisTests(unittest.TestCase):
         )
         self.assertEqual(report["spread"]["maximumMv"], 66)
         self.assertTrue(report["socCoverageWarning"])
+        self.assertEqual(report["temperature"]["minimumC"], 24)
+        self.assertEqual(report["temperature"]["maximumC"], 25)
 
     def test_merges_multiple_exports_and_deduplicates_timestamps(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

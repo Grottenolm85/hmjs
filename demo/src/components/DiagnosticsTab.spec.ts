@@ -19,6 +19,8 @@ describe("collectDiagnosticSample", () => {
       }),
       getCellInfo: jest.fn().mockResolvedValue({
         soc: 71.1,
+        temperature1: 24,
+        temperature2: 25,
         cellVoltages: [3310, 3314, 3308],
       }),
     } as unknown as BLEDeviceManager;
@@ -32,6 +34,7 @@ describe("collectDiagnosticSample", () => {
         input2PowerWatts: 125,
         storedEnergyWh: 1775,
         socPercent: 71.1,
+        temperaturesC: [24, 25],
         cellVoltagesMv: [3310, 3314, 3308],
       }),
     );
@@ -48,6 +51,7 @@ describe("collectDiagnosticSample", () => {
       getBatteryInfo: jest.fn().mockResolvedValue({
         remainingEnergy: 2390,
         soc: 87.5,
+        temperatures: [27.5, 28],
         cellVoltages: [3400, 3402],
       }),
     } as unknown as BLEDeviceManager;
@@ -59,6 +63,7 @@ describe("collectDiagnosticSample", () => {
         input2PowerWatts: null,
         storedEnergyWh: 2390,
         socPercent: 87.5,
+        temperaturesC: [27.5, 28],
         cellVoltagesMv: [3400, 3402],
       }),
     );
