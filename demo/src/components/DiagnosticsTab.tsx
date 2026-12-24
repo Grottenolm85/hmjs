@@ -20,6 +20,7 @@ export interface DiagnosticSample {
   input2PowerWatts: number | null;
   storedEnergyWh: number | null;
   socPercent: number | null;
+  temperaturesC: number[] | null;
   cellVoltagesMv: number[] | null;
 }
 
@@ -170,6 +171,15 @@ export const parseDiagnosticSession = (text: string): DiagnosticSession => {
         ))
         ? raw.cellVoltagesMv
         : null;
+    const temperatures =
+      raw.temperaturesC === null ||
+      (Array.isArray(raw.temperaturesC) &&
+        raw.temperaturesC.every(
+          (temperature) =>
+            typeof temperature === "number" && Number.isFinite(temperature),
+        ))
+        ? raw.temperaturesC
+        : null;
     return {
       timestamp: new Date(raw.timestamp).toISOString(),
       inputPowerWatts: numbersOrNull(raw.inputPowerWatts),
@@ -177,6 +187,7 @@ export const parseDiagnosticSession = (text: string): DiagnosticSession => {
       input2PowerWatts: numbersOrNull(raw.input2PowerWatts),
       storedEnergyWh: numbersOrNull(raw.storedEnergyWh),
       socPercent: numbersOrNull(raw.socPercent),
+      temperaturesC: temperatures,
       cellVoltagesMv: cells,
     };
   });
@@ -222,6 +233,7 @@ export const collectDiagnosticSample = async (
   let input2: number | null = null;
   let storedEnergy: number | null = null;
   let soc: number | null = null;
+  let temperatures: number[] | null = null;
   let cells: number[] | null = null;
 
   if (family === "b2500") {
@@ -232,6 +244,11 @@ export const collectDiagnosticSample = async (
     storedEnergy = numberOrNull(runtime?.remainingCapacity);
     soc = numberOrNull(cellInfo?.soc) ?? numberOrNull(runtime?.soc);
     if (soc !== null && runtime?.soc === soc) soc /= 10;
+    temperatures = [cellInfo?.temperature1, cellInfo?.temperature2].filter(
+      (temperature): temperature is number =>
+        typeof temperature === "number" && Number.isFinite(temperature),
+    );
+    if (temperatures.length === 0) temperatures = null;
     cells = cellsOrNull(cellInfo?.cellVoltages);
   } else {
     if (family === "meter") {
@@ -247,6 +264,7 @@ export const collectDiagnosticSample = async (
       const battery = asRecord(await manager.getBatteryInfo());
       storedEnergy = numberOrNull(battery.remainingEnergy) ?? storedEnergy;
       soc = numberOrNull(battery.soc) ?? soc;
+      temperatures = cellsOrNull(battery.temperatures);
       cells = cellsOrNull(battery.cellVoltages);
     }
   }
@@ -264,6 +282,7 @@ export const collectDiagnosticSample = async (
     input2PowerWatts: input2,
     storedEnergyWh: storedEnergy,
     socPercent: soc,
+    temperaturesC: temperatures,
     cellVoltagesMv: cells,
   };
 };
@@ -715,6 +734,19 @@ const DiagnosticsTab: React.FC<DiagnosticsTabProps> = ({
               <tr>
                 <td>State of charge</td>
                 <td>{latest.socPercent ?? "-"}%</td>
+              </tr>
+              <tr>
+                <td>Temperature</td>
+                <td>
+                  {latest.temperaturesC
+                    ? latest.temperaturesC
+                        .map(
+                          (temperature, index) =>
+                            `T${index + 1}: ${temperature}`,
+                        )
+                        .join(" °C, ") + " °C"
+                    : "-"}
+                </td>
               </tr>
               <tr>
                 <td>Cell voltages</td>

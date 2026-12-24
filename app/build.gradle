@@ -11,8 +11,8 @@ android {
         applicationId "io.github.grottenolm85.marstekbatterystatistics"
         minSdk 26
         targetSdk 37
-        versionCode 7
-        versionName "1.1.0"
+        versionCode 11
+        versionName "1.1.4"
     }
 
     buildTypes {

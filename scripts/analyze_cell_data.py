@@ -34,6 +34,7 @@ class Sample:
     soc: float | None
     input_power_watts: float | None
     stored_energy_wh: float | None
+    temperatures_c: tuple[float, ...]
     cells_mv: tuple[float, ...]
 
 
@@ -74,12 +75,19 @@ def load_export(path: Path) -> DeviceData:
         )
         if len(parsed_cells) != len(cells) or not parsed_cells:
             continue
+        raw_temperatures = raw.get("temperaturesC") or []
+        parsed_temperatures = tuple(
+            value
+            for temperature in raw_temperatures
+            if (value := optional_number(temperature)) is not None
+        )
         samples.append(
             Sample(
                 timestamp=parse_timestamp(timestamp),
                 soc=optional_number(raw.get("socPercent")),
                 input_power_watts=optional_number(raw.get("inputPowerWatts")),
                 stored_energy_wh=optional_number(raw.get("storedEnergyWh")),
+                temperatures_c=parsed_temperatures,
                 cells_mv=parsed_cells,
             )
         )
@@ -197,6 +205,7 @@ def diagnose(
                 "spreadMv": max(sample.cells_mv) - min(sample.cells_mv),
                 "lowestCell": sample.cells_mv.index(min(sample.cells_mv)) + 1,
                 "highestCell": sample.cells_mv.index(max(sample.cells_mv)) + 1,
+                "temperaturesC": list(sample.temperatures_c),
             }
         )
 
@@ -308,6 +317,25 @@ def diagnose(
         ],
         "cells": cell_diagnostics,
         "samples": sample_rows,
+        "temperature": {
+            "availableSamples": sum(
+                bool(sample.temperatures_c) for sample in data.samples
+            ),
+            "minimumC": min(
+                temperature
+                for sample in data.samples
+                for temperature in sample.temperatures_c
+            )
+            if any(sample.temperatures_c for sample in data.samples)
+            else None,
+            "maximumC": max(
+                temperature
+                for sample in data.samples
+                for temperature in sample.temperatures_c
+            )
+            if any(sample.temperatures_c for sample in data.samples)
+            else None,
+        },
         "interpretation": [
             (
                 f"Cell {worst_cell['cell']} is the lowest cell in "
@@ -451,6 +479,10 @@ def plot_data(
 
 def write_csv(data: DeviceData, report: dict[str, Any], output: Path) -> None:
     cell_count = len(data.samples[0].cells_mv)
+    temperature_count = max(
+        (len(sample.temperatures_c) for sample in data.samples),
+        default=0,
+    )
     with output.open("w", newline="", encoding="utf-8") as destination:
         writer = csv.writer(destination)
         writer.writerow(
@@ -464,6 +496,10 @@ def write_csv(data: DeviceData, report: dict[str, Any], output: Path) -> None:
                 "median_mv",
                 "spread_mv",
                 "lowest_cell",
+                *[
+                    f"temperature_{index}_c"
+                    for index in range(1, temperature_count + 1)
+                ],
                 *[f"cell_{index}_mv" for index in range(1, cell_count + 1)],
             ]
         )
@@ -479,6 +515,12 @@ def write_csv(data: DeviceData, report: dict[str, Any], output: Path) -> None:
                     summary["medianMv"],
                     summary["spreadMv"],
                     summary["lowestCell"],
+                    *[
+                        sample.temperatures_c[index]
+                        if index < len(sample.temperatures_c)
+                        else None
+                        for index in range(temperature_count)
+                    ],
                     *sample.cells_mv,
                 ]
             )

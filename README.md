@@ -38,6 +38,7 @@ This fork adds Android-specific tools:
   - Input power
   - Stored energy
   - State of charge
+  - Battery temperature sensors
   - Individual cell voltages
 - Local recording history that survives app restarts
 - JSON export through Android's email/share menu

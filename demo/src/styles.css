@@ -252,11 +252,24 @@ header h1 {
   border: 1px solid #dbe3ea;
   border-radius: 6px;
   background: #fff;
+  cursor: zoom-in;
 }
 
 .diagnostic-chart h3 {
   margin-bottom: 8px;
   font-size: 15px;
+}
+
+.diagnostic-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.diagnostic-chart-heading span {
+  color: #64748b;
+  font-size: 11px;
 }
 
 .diagnostic-chart svg {
@@ -286,6 +299,69 @@ header h1 {
   stroke: #f59e0b;
   stroke-width: 1;
   stroke-dasharray: 5 4;
+}
+
+.diagnostic-chart-modal {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  color: #e5e7eb;
+  background: #0f172a;
+  cursor: default;
+}
+
+.diagnostic-chart-modal:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.diagnostic-chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #334155;
+}
+
+.diagnostic-chart-toolbar > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.diagnostic-chart-toolbar button {
+  padding: 7px 10px;
+}
+
+.diagnostic-chart-help {
+  padding: 7px 12px;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
+.diagnostic-chart-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  background: white;
+  touch-action: none;
+  cursor: grab;
+}
+
+.diagnostic-chart-viewport:active {
+  cursor: grabbing;
+}
+
+.expanded-chart-svg {
+  display: block;
+  min-width: 100%;
+  height: auto;
+  touch-action: none;
 }
 
 .cell-bars {
@@ -700,6 +776,11 @@ button#clear-logs-button:hover {
 
   .diagnostic-plots {
     grid-template-columns: 1fr;
+  }
+
+  .diagnostic-chart-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 
