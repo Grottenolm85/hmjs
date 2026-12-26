@@ -1,9 +1,17 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
-from analyze_cell_data import diagnose, load_export, load_inputs, DEFAULT_OCV_CURVE
+from analyze_cell_data import (
+    diagnose,
+    load_export,
+    load_inputs,
+    DEFAULT_OCV_CURVE,
+    endpoint_visits,
+)
 
 
 class CellDataAnalysisTests(unittest.TestCase):
@@ -68,6 +76,25 @@ class CellDataAnalysisTests(unittest.TestCase):
 
         self.assertEqual(len(data), 1)
         self.assertEqual(len(data[0].samples), 2)
+
+    def test_endpoint_visit_survives_logging_gaps_until_soc_leaves_band(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.json"
+            self.write_export(path)
+            data = load_export(path)
+            samples = (
+                data.samples[0],
+                replace(
+                    data.samples[1],
+                    timestamp=data.samples[0].timestamp + timedelta(hours=1),
+                ),
+            )
+            data = replace(data, samples=samples)
+
+            visits = endpoint_visits(data.samples, endpoint=11, tolerance=1)
+
+        self.assertEqual(len(visits), 1)
+        self.assertEqual(len(visits[0].samples), 2)
 
 
 if __name__ == "__main__":

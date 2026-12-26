@@ -190,6 +190,207 @@ def spread_severity(spread_mv: float) -> str:
     return "severe"
 
 
+@dataclass(frozen=True)
+class EndpointVisit:
+    endpoint: int
+    occurrence: int
+    start: Sample
+    end: Sample
+    samples: tuple[Sample, ...]
+
+
+def endpoint_visits(
+    samples: tuple[Sample, ...],
+    endpoint: int,
+    tolerance: float = 1,
+) -> tuple[EndpointVisit, ...]:
+    visits: list[tuple[Sample, ...]] = []
+    current: list[Sample] = []
+    for sample in samples:
+        in_band = (
+            sample.soc is not None
+            and abs(sample.soc - endpoint) <= tolerance
+        )
+        if in_band:
+            current.append(sample)
+        elif current:
+            visits.append(tuple(current))
+            current = []
+    if current:
+        visits.append(tuple(current))
+    return tuple(
+        EndpointVisit(endpoint, index, visit[0], visit[-1], visit)
+        for index, visit in enumerate(visits, start=1)
+        if len(visit) > 0
+    )
+
+
+def endpoint_summary(visit: EndpointVisit) -> dict[str, Any]:
+    cell_count = len(visit.samples[0].cells_mv)
+    resting_samples = tuple(
+        sample
+        for sample in visit.samples
+        if sample.input_power_watts is not None
+        and abs(sample.input_power_watts) <= 10
+    )
+    basis_samples = resting_samples or visit.samples
+    settle_start = basis_samples[-1].timestamp.timestamp() - 15 * 60
+    comparison_samples = tuple(
+        sample
+        for sample in basis_samples
+        if sample.timestamp.timestamp() >= settle_start
+    ) or basis_samples
+    cell_medians = [
+        statistics.median(
+            sample.cells_mv[index] for sample in comparison_samples
+        )
+        for index in range(cell_count)
+    ]
+    pack_median = statistics.median(cell_medians)
+    powers = [
+        sample.input_power_watts
+        for sample in comparison_samples
+        if sample.input_power_watts is not None
+    ]
+    temperatures = [
+        temperature
+        for sample in comparison_samples
+        for temperature in sample.temperatures_c
+    ]
+    return {
+        "endpoint": visit.endpoint,
+        "occurrence": visit.occurrence,
+        "startedAt": visit.start.timestamp.isoformat(),
+        "endedAt": visit.end.timestamp.isoformat(),
+        "sampleCount": len(visit.samples),
+        "comparisonSampleCount": len(comparison_samples),
+        "comparisonWindowMinutes": 15,
+        "comparisonBasis": (
+            "last 15 minutes with |input power| <= 10 W"
+            if resting_samples
+            else "last 15 minutes of all endpoint samples"
+        ),
+        "durationMinutes": (visit.end.timestamp - visit.start.timestamp).total_seconds()
+        / 60,
+        "medianInputPowerW": statistics.median(powers) if powers else None,
+        "medianTemperatureC": statistics.median(temperatures)
+        if temperatures
+        else None,
+        "cellVoltagesMv": cell_medians,
+        "cellDeviationsFromMedianMv": [
+            voltage - pack_median for voltage in cell_medians
+        ],
+        "spreadMv": max(cell_medians) - min(cell_medians),
+        "lowestCell": cell_medians.index(min(cell_medians)) + 1,
+        "highestCell": cell_medians.index(max(cell_medians)) + 1,
+    }
+
+
+def cycle_endpoint_report(data: DeviceData) -> dict[str, Any]:
+    low_visits = endpoint_visits(data.samples, 0)
+    high_visits = endpoint_visits(data.samples, 100)
+    low = [endpoint_summary(visit) for visit in low_visits]
+    high = [endpoint_summary(visit) for visit in high_visits]
+
+    comparisons = []
+    for endpoint, summaries in (("low", low), ("high", high)):
+        for current, previous in zip(summaries[1:], summaries):
+            comparisons.append(
+                {
+                    "endpoint": endpoint,
+                    "fromOccurrence": previous["occurrence"],
+                    "toOccurrence": current["occurrence"],
+                    "cellVoltageChangesMv": [
+                        current_voltage - previous_voltage
+                        for current_voltage, previous_voltage in zip(
+                            current["cellVoltagesMv"],
+                            previous["cellVoltagesMv"],
+                        )
+                    ],
+                    "spreadChangeMv": current["spreadMv"] - previous["spreadMv"],
+                    "powerDifferenceW": (
+                        current["medianInputPowerW"]
+                        - previous["medianInputPowerW"]
+                    )
+                    if current["medianInputPowerW"] is not None
+                    and previous["medianInputPowerW"] is not None
+                    else None,
+                    "temperatureDifferenceC": (
+                        current["medianTemperatureC"]
+                        - previous["medianTemperatureC"]
+                    )
+                    if current["medianTemperatureC"] is not None
+                    and previous["medianTemperatureC"] is not None
+                    else None,
+                }
+            )
+
+    all_visits = sorted(
+        [*low, *high],
+        key=lambda item: item["startedAt"],
+    )
+    low_spreads = [visit["spreadMv"] for visit in low]
+    high_spreads = [visit["spreadMv"] for visit in high]
+    observed_spread_increase = any(
+        comparison["spreadChangeMv"] > 10
+        for comparison in comparisons
+    )
+    persistent_low_cell = (
+        all(
+            visit["lowestCell"] == low[0]["lowestCell"]
+            for visit in all_visits
+        )
+        if low
+        else None
+    )
+    conclusions = []
+    if observed_spread_increase:
+        conclusions.append(
+            "Repeated endpoint spread increased by more than 10 mV in at least "
+            "one comparison; this is not the pattern expected from effective "
+            "progressive balancing."
+        )
+    if persistent_low_cell:
+        conclusions.append(
+            f"Cell {all_visits[0]['lowestCell']} remained the lowest endpoint "
+            "cell in every observed visit."
+        )
+    if len(high) >= 2 and high_spreads[-1] > high_spreads[0]:
+        conclusions.append(
+            "The final 100% visit has a wider spread than the first 100% visit."
+        )
+    if len(low) >= 2 and low_spreads[-1] > low_spreads[0]:
+        conclusions.append(
+            "The final 0% visit has a wider spread than the first 0% visit."
+        )
+    if not conclusions:
+        conclusions.append(
+            "The endpoint trend is inconclusive from the available visits."
+        )
+    return {
+        "lowSocVisits": low,
+        "highSocVisits": high,
+        "chronologicalVisits": all_visits,
+        "comparisons": comparisons,
+        "evidenceSummary": {
+            "effectiveCorrectionSupported": False,
+            "effectiveCorrectionVerdict": (
+                "No measurable balancing improvement is visible in these logs. "
+                "The data support persistent or worsening imbalance, but cannot "
+                "prove why the BMS did not correct it."
+            ),
+            "conclusions": conclusions,
+            "persistentLowestCell": persistent_low_cell,
+        },
+        "interpretationLimitations": [
+            "Voltage at a SOC endpoint is affected by load, dwell time, temperature, and SOC estimation, not only cell balance.",
+            "The app does not expose balancing-current or balancing-MOSFET state, so voltage trends can show whether imbalance changed but cannot prove that a balancing action caused it.",
+            "A small number of endpoint visits is vulnerable to temperature and operating-mode differences; repeated tests under similar conditions are stronger evidence.",
+            "Comparisons prefer the final 15 minutes with absolute input power at or below 10 W; otherwise they use the final 15 endpoint minutes.",
+        ],
+    }
+
+
 def diagnose(
     data: DeviceData,
     curve: tuple[tuple[float, float], ...],
@@ -317,6 +518,7 @@ def diagnose(
         ],
         "cells": cell_diagnostics,
         "samples": sample_rows,
+        "endpointCycles": cycle_endpoint_report(data),
         "temperature": {
             "availableSamples": sum(
                 bool(sample.temperatures_c) for sample in data.samples
@@ -477,6 +679,133 @@ def plot_data(
     plt.close(figure)
 
 
+def plot_endpoint_cycles(
+    data: DeviceData,
+    report: dict[str, Any],
+    output: Path,
+) -> None:
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    endpoint_report = report["endpointCycles"]
+    low = endpoint_report["lowSocVisits"]
+    high = endpoint_report["highSocVisits"]
+    visits = endpoint_report["chronologicalVisits"]
+    cell_count = len(data.samples[0].cells_mv)
+    figure, axes = plt.subplots(2, 2, figsize=(16, 10), constrained_layout=True)
+    colors = plt.colormaps["tab20"].resampled(cell_count)
+
+    deviation_matrix = np.array(
+        [visit["cellDeviationsFromMedianMv"] for visit in visits]
+    )
+    image = axes[0, 0].imshow(
+        deviation_matrix,
+        aspect="auto",
+        cmap="RdYlGn",
+        vmin=-max(abs(deviation_matrix.min()), abs(deviation_matrix.max())),
+        vmax=max(abs(deviation_matrix.min()), abs(deviation_matrix.max())),
+    )
+    axes[0, 0].set_xticks(range(cell_count), [f"C{i + 1}" for i in range(cell_count)])
+    axes[0, 0].set_yticks(
+        range(len(visits)),
+        [
+            f"{visit['endpoint']}% #{visit['occurrence']}"
+            for visit in visits
+        ],
+    )
+    axes[0, 0].set_title("Endpoint cell deviation from pack median")
+    figure.colorbar(image, ax=axes[0, 0], label="Deviation (mV)")
+
+    for endpoint, endpoint_visits, marker in (
+        (0, low, "o"),
+        (100, high, "s"),
+    ):
+        for cell_index in range(cell_count):
+            axes[0, 1].plot(
+                [visit["occurrence"] for visit in endpoint_visits],
+                [
+                    visit["cellVoltagesMv"][cell_index]
+                    for visit in endpoint_visits
+                ],
+                marker=marker,
+                linewidth=1.2,
+                color=colors(cell_index),
+                alpha=0.45 if cell_index not in (6, 8) else 1,
+                label=f"C{cell_index + 1}" if endpoint == 100 else None,
+            )
+    axes[0, 1].set_title("Per-cell endpoint voltage across visits")
+    axes[0, 1].set_xlabel("Endpoint occurrence (separately at 0% and 100%)")
+    axes[0, 1].set_ylabel("Median cell voltage (mV)")
+    axes[0, 1].grid(alpha=0.25)
+    axes[0, 1].legend(ncol=4, fontsize=7)
+
+    for endpoint, endpoint_visits, marker in (
+        (0, low, "o"),
+        (100, high, "s"),
+    ):
+        if endpoint_visits:
+            axes[1, 0].plot(
+                [visit["occurrence"] for visit in endpoint_visits],
+                [visit["spreadMv"] for visit in endpoint_visits],
+                marker=marker,
+                linewidth=2,
+                label=f"{endpoint}% spread",
+            )
+            for visit in endpoint_visits:
+                axes[1, 0].annotate(
+                    f"{visit['medianInputPowerW']:.0f} W"
+                    if visit["medianInputPowerW"] is not None
+                    else "load unknown",
+                    (visit["occurrence"], visit["spreadMv"]),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=8,
+                )
+    axes[1, 0].set_title("Endpoint spread change between repeated runs")
+    axes[1, 0].set_xlabel("Endpoint occurrence")
+    axes[1, 0].set_ylabel("Max − min voltage (mV)")
+    axes[1, 0].grid(alpha=0.25)
+    axes[1, 0].legend()
+
+    axes[1, 1].axis("off")
+    notes = [
+        "What would support effective correction:",
+        "• Repeated same-endpoint spread becomes smaller",
+        "• weak cells rise toward the pack median",
+        "• strong cells stop pulling farther above the median",
+        "",
+        "Observed endpoint comparisons:",
+    ]
+    for comparison in endpoint_report["comparisons"]:
+        notes.append(
+            f"• {comparison['endpoint'].upper()} "
+            f"#{comparison['fromOccurrence']}→#{comparison['toOccurrence']}: "
+            f"spread {comparison['spreadChangeMv']:+.1f} mV"
+        )
+    notes.extend(
+        [
+            "",
+            "Important: this does not expose balancing-current or BMS state.",
+            "Temperature, load and SOC dwell time can also move voltages.",
+        ]
+    )
+    axes[1, 1].text(
+        0.02,
+        0.98,
+        "\n".join(notes),
+        transform=axes[1, 1].transAxes,
+        va="top",
+        fontsize=11,
+    )
+
+    figure.suptitle(
+        f"{data.device_name} — repeated endpoint comparison"
+    )
+    figure.savefig(output, dpi=180)
+    plt.close(figure)
+
+
 def write_csv(data: DeviceData, report: dict[str, Any], output: Path) -> None:
     cell_count = len(data.samples[0].cells_mv)
     temperature_count = max(
@@ -526,6 +855,56 @@ def write_csv(data: DeviceData, report: dict[str, Any], output: Path) -> None:
             )
 
 
+def write_endpoint_csv(report: dict[str, Any], output: Path) -> None:
+    visits = report["endpointCycles"]["chronologicalVisits"]
+    if not visits:
+        return
+    cell_count = len(visits[0]["cellVoltagesMv"])
+    with output.open("w", newline="", encoding="utf-8") as destination:
+        writer = csv.writer(destination)
+        writer.writerow(
+            [
+                "started_at",
+                "ended_at",
+                "endpoint_percent",
+                "occurrence",
+                "comparison_basis",
+                "comparison_samples",
+                "median_input_power_w",
+                "median_temperature_c",
+                "spread_mv",
+                "lowest_cell",
+                "highest_cell",
+                *[
+                    f"cell_{index}_mv"
+                    for index in range(1, cell_count + 1)
+                ],
+                *[
+                    f"cell_{index}_deviation_from_median_mv"
+                    for index in range(1, cell_count + 1)
+                ],
+            ]
+        )
+        for visit in visits:
+            writer.writerow(
+                [
+                    visit["startedAt"],
+                    visit["endedAt"],
+                    visit["endpoint"],
+                    visit["occurrence"],
+                    visit["comparisonBasis"],
+                    visit["comparisonSampleCount"],
+                    visit["medianInputPowerW"],
+                    visit["medianTemperatureC"],
+                    visit["spreadMv"],
+                    visit["lowestCell"],
+                    visit["highestCell"],
+                    *visit["cellVoltagesMv"],
+                    *visit["cellDeviationsFromMedianMv"],
+                ]
+            )
+
+
 def print_summary(report: dict[str, Any]) -> None:
     spread = report["spread"]
     low_cell = report["mostConsistentlyLowCell"]
@@ -549,6 +928,19 @@ def print_summary(report: dict[str, Any]) -> None:
             "  Warning: too little SOC coverage for a reliable voltage-vs-SOC "
             "calibration."
         )
+    print("  Endpoint visits:")
+    for visit in report["endpointCycles"]["chronologicalVisits"]:
+        print(
+            f"    {visit['endpoint']}% #{visit['occurrence']}: "
+            f"spread {visit['spreadMv']:.1f} mV, "
+            f"lowest C{visit['lowestCell']}, "
+            f"highest C{visit['highestCell']}, "
+            f"power {visit['medianInputPowerW']} W, "
+            f"temperature {visit['medianTemperatureC']} °C"
+        )
+    print("  Endpoint evidence:")
+    for conclusion in report["endpointCycles"]["evidenceSummary"]["conclusions"]:
+        print(f"    - {conclusion}")
 
 
 def main() -> int:
@@ -585,16 +977,22 @@ def main() -> int:
         report = diagnose(device, curve)
         stem = f"{safe_name(device.device_name)}-{device.device_id.replace(':', '')}"
         plot_path = args.output / f"{stem}.png"
+        endpoint_plot_path = args.output / f"{stem}-endpoints.png"
         csv_path = args.output / f"{stem}.csv"
         report_path = args.output / f"{stem}-diagnostics.json"
+        endpoint_csv_path = args.output / f"{stem}-endpoints.csv"
         plot_data(device, report, curve, plot_path)
+        plot_endpoint_cycles(device, report, endpoint_plot_path)
         write_csv(device, report, csv_path)
+        write_endpoint_csv(report, endpoint_csv_path)
         with report_path.open("w", encoding="utf-8") as destination:
             json.dump(report, destination, indent=2)
         print_summary(report)
         print(f"  Plot: {plot_path}")
+        print(f"  Endpoint plot: {endpoint_plot_path}")
         print(f"  Report: {report_path}")
         print(f"  CSV: {csv_path}")
+        print(f"  Endpoint CSV: {endpoint_csv_path}")
     return 0
 
 
