@@ -607,10 +607,45 @@ def plot_data(
             color=colors(cell_index),
             linewidth=1.5,
         )
+    temperature_count = max(
+        (len(sample.temperatures_c) for sample in data.samples),
+        default=0,
+    )
+    voltage_handles, voltage_labels = axes[0, 0].get_legend_handles_labels()
+    temperature_handles: list[Any] = []
+    temperature_labels: list[str] = []
+    if temperature_count:
+        temperature_axis = axes[0, 0].twinx()
+        for sensor_index in range(temperature_count):
+            line = temperature_axis.plot(
+                timestamps,
+                [
+                    sample.temperatures_c[sensor_index]
+                    if sensor_index < len(sample.temperatures_c)
+                    else float("nan")
+                    for sample in data.samples
+                ],
+                label=f"T{sensor_index + 1}",
+                color=("#111827", "#b45309", "#7c3aed", "#047857")[
+                    sensor_index % 4
+                ],
+                linestyle="--",
+                linewidth=1.2,
+                alpha=0.8,
+            )[0]
+            temperature_handles.append(line)
+            temperature_labels.append(f"T{sensor_index + 1}")
+        temperature_axis.set_ylabel("Temperature (°C)")
+        temperature_axis.grid(False)
     axes[0, 0].set_title("Cell voltages over time")
     axes[0, 0].set_ylabel("Cell voltage (mV)")
     axes[0, 0].grid(alpha=0.25)
-    axes[0, 0].legend(ncol=4, fontsize=7)
+    axes[0, 0].legend(
+        [*voltage_handles, *temperature_handles],
+        [*voltage_labels, *temperature_labels],
+        ncol=4,
+        fontsize=7,
+    )
 
     spreads = [row["spreadMv"] for row in report["samples"]]
     axes[0, 1].plot(timestamps, spreads, color="#dc2626", marker=".")
