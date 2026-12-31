@@ -730,6 +730,49 @@ def plot_endpoint_cycles(
     figure, axes = plt.subplots(2, 2, figsize=(16, 10), constrained_layout=True)
     colors = plt.colormaps["tab20"].resampled(cell_count)
 
+    if not visits:
+        for axis in axes.flat:
+            axis.axis("off")
+        socs = [
+            sample.soc
+            for sample in data.samples
+            if sample.soc is not None
+        ]
+        soc_description = (
+            f"{min(socs):.0f}–{max(socs):.0f}%"
+            if socs
+            else "unavailable"
+        )
+        axes[0, 0].text(
+            0.5,
+            0.58,
+            "No 0% or 100% endpoint visits in this dataset",
+            transform=axes[0, 0].transAxes,
+            ha="center",
+            va="center",
+            fontsize=16,
+            fontweight="bold",
+        )
+        axes[0, 0].text(
+            0.5,
+            0.42,
+            (
+                f"Recorded SOC range: {soc_description}\n"
+                "Endpoint comparison needs samples at or within 1% of "
+                "0% and/or 100%."
+            ),
+            transform=axes[0, 0].transAxes,
+            ha="center",
+            va="center",
+            fontsize=11,
+        )
+        figure.suptitle(
+            f"{data.device_name} — repeated endpoint comparison unavailable"
+        )
+        figure.savefig(output, dpi=180)
+        plt.close(figure)
+        return
+
     deviation_matrix = np.array(
         [visit["cellDeviationsFromMedianMv"] for visit in visits]
     )

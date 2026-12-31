@@ -11,6 +11,7 @@ from analyze_cell_data import (
     load_inputs,
     DEFAULT_OCV_CURVE,
     endpoint_visits,
+    plot_endpoint_cycles,
 )
 
 
@@ -95,6 +96,19 @@ class CellDataAnalysisTests(unittest.TestCase):
 
         self.assertEqual(len(visits), 1)
         self.assertEqual(len(visits[0].samples), 2)
+
+    def test_endpoint_plot_handles_dataset_without_endpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "export.json"
+            self.write_export(path)
+            data = load_export(path)
+            report = diagnose(data, DEFAULT_OCV_CURVE)
+            output = root / "endpoint.png"
+
+            plot_endpoint_cycles(data, report, output)
+
+            self.assertTrue(output.exists())
 
 
 if __name__ == "__main__":
